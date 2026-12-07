@@ -3,8 +3,11 @@ package com.exo.arabicplayer;
 import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -13,16 +16,15 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
-import com.google.android.exoplayer2.ExoPlayer;
-import com.google.android.exoplayer2.MediaItem;
-import com.google.android.exoplayer2.ui.PlayerView;
+import java.io.IOException;
 
-public class Main extends Activity {
-    private ExoPlayer player;
-    private PlayerView playerView;
+public class Main extends Activity implements SurfaceHolder.Callback {
+    private SurfaceView surfaceView;
+    private MediaPlayer mediaPlayer;
     private EditText urlInput;
     private Button playButton;
     private FrameLayout rootLayout;
+    private boolean isPlaying = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -32,12 +34,13 @@ public class Main extends Activity {
         rootLayout.setBackgroundColor(Color.parseColor("#0F0F0F"));
         rootLayout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-        playerView = new PlayerView(this);
-        playerView.setLayoutParams(new FrameLayout.LayoutParams(
+        surfaceView = new SurfaceView(this);
+        surfaceView.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
-        playerView.setBackgroundColor(Color.BLACK);
+        surfaceView.setBackgroundColor(Color.BLACK);
+        surfaceView.getHolder().addCallback(this);
 
         LinearLayout controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.VERTICAL);
@@ -73,13 +76,13 @@ public class Main extends Activity {
         controls.addView(urlInput);
         controls.addView(playButton);
 
-        rootLayout.addView(playerView);
+        rootLayout.addView(surfaceView);
         rootLayout.addView(controls);
 
         setContentView(rootLayout);
 
-        player = new ExoPlayer.Builder(this).build();
-        playerView.setPlayer(player);
+        mediaPlayer = new MediaPlayer();
+        mediaPlayer.setAudioStreamType(android.media.AudioManager.STREAM_MUSIC);
 
         playButton.setOnClickListener(v -> {
             String url = urlInput.getText().toString().trim();
@@ -87,18 +90,52 @@ public class Main extends Activity {
                 Toast.makeText(this, "الرجاء إدخال رابط البث", Toast.LENGTH_SHORT).show();
                 return;
             }
-            MediaItem mediaItem = MediaItem.fromUri(url);
-            player.setMediaItem(mediaItem);
-            player.prepare();
-            player.play();
+            if (isPlaying) {
+                mediaPlayer.stop();
+                mediaPlayer.reset();
+                isPlaying = false;
+                playButton.setText("تشغيل البث");
+                playButton.setBackgroundColor(Color.parseColor("#1DB954"));
+                return;
+            }
+            try {
+                mediaPlayer.setDataSource(url);
+                mediaPlayer.setDisplay(surfaceView.getHolder());
+                mediaPlayer.prepareAsync();
+                mediaPlayer.setOnPreparedListener(mp -> {
+                    mediaPlayer.start();
+                    isPlaying = true;
+                    playButton.setText("إيقاف البث");
+                    playButton.setBackgroundColor(Color.parseColor("#B71C1C"));
+                });
+                mediaPlayer.setOnErrorListener((mp, what, extra) -> {
+                    Toast.makeText(Main.this, "خطأ في تشغيل البث", Toast.LENGTH_SHORT).show();
+                    return true;
+                });
+            } catch (IOException e) {
+                Toast.makeText(this, "رابط غير صالح", Toast.LENGTH_SHORT).show();
+            }
         });
     }
 
     @Override
+    public void surfaceCreated(SurfaceHolder holder) {
+        if (mediaPlayer != null) {
+            mediaPlayer.setDisplay(holder);
+        }
+    }
+
+    @Override
+    public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {}
+
+    @Override
+    public void surfaceDestroyed(SurfaceHolder holder) {}
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (player != null) {
-            player.release();
+        if (mediaPlayer != null) {
+            mediaPlayer.release();
         }
     }
 }
